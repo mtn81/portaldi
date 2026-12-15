@@ -1,7 +1,7 @@
 use crate::helper::*;
 
 #[test]
-fn test_def_di_provider_with_null_object() {
+fn test_def_di_provider_by_null_object() {
     let c = &DIContainer::new();
     let notifier1 = NotifierProvider::di_on(c);
     let notifier2 = NotifierProvider::di_on(c);
@@ -16,7 +16,7 @@ fn test_def_di_provider_with_null_object() {
 }
 
 #[tokio::test]
-async fn test_def_async_di_provider_with_null_object() {
+async fn test_def_async_di_provider_by_null_object() {
     let c = &DIContainer::new();
     let sender1 = SenderProvider::di_on(c).await;
     let sender2 = SenderProvider::di_on(c).await;
@@ -25,6 +25,16 @@ async fn test_def_async_di_provider_with_null_object() {
 
     let fuga = Fuga::di().await;
     assert_eq!(fuga.sender.send().await, None);
+}
+
+#[test]
+fn test_switch_by_option() {
+    let c = &DIContainer::new();
+    assert_eq!(MailerProvider::di_on(c).mail(), None);
+
+    let c = &DIContainer::new();
+    c.put_if_absent(&DI::new(UseMail));
+    assert_eq!(MailerProvider::di_on(c).mail(), Some("sent"));
 }
 
 #[derive(DIPortal)]
@@ -39,6 +49,7 @@ struct Fuga {
 }
 
 use label::*;
+use mailer::*;
 use notifier::*;
 use sender::*;
 
@@ -112,4 +123,32 @@ mod sender {
     }
 
     def_async_di_provider!(dyn Sender by null_object);
+}
+
+mod mailer {
+    use super::*;
+
+    pub trait Mailer: DITarget {
+        fn mail(&self) -> Option<&'static str>;
+    }
+
+    impl<T: Mailer> Mailer for Option<T> {
+        fn mail(&self) -> Option<&'static str> {
+            self.as_ref().and_then(|t| t.mail())
+        }
+    }
+
+    struct SmtpMailer {}
+
+    impl Mailer for SmtpMailer {
+        fn mail(&self) -> Option<&'static str> {
+            Some("sent")
+        }
+    }
+
+    pub struct UseMail;
+
+    def_di_provider!(dyn Mailer, |c: &DIContainer| c
+        .get::<UseMail>()
+        .map(|_| SmtpMailer {}));
 }

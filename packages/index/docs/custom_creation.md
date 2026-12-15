@@ -164,10 +164,43 @@ assert!(!Hoge::di().notifier.notify("hello"));
   `impl<T: Trait + ?Sized> Trait for DI<T>` and `impl<T: Trait> Trait for Option<T>`.
   Otherwise it fails to compile.
 * It can only be used with `dyn`.
-* To switch between a real implementation and `None` by a condition, use
-  `def_di_provider_raw!` and return `c.get_or_init(|| None::<DI<dyn T>>)` in the branch.
 * [`def_async_di_provider!`](crate::def_async_di_provider) accepts `by null_object`
   as well.
+
+To switch between a real implementation and `None` by a condition, return an
+`Option` of the concrete type from the `def_di_provider!` closure. It is a single
+concrete type, which implements the trait through `impl<T: Trait> Trait for Option<T>`,
+so `def_di_provider_raw!` is not needed:
+
+```rust
+use portaldi::*;
+
+# pub trait Notifier: DITarget {
+#     fn notify(&self, message: &str) -> bool;
+# }
+# impl<T: Notifier> Notifier for Option<T> {
+#     fn notify(&self, message: &str) -> bool {
+#         match self {
+#             Some(t) => t.notify(message),
+#             None => false,
+#         }
+#     }
+# }
+struct MailNotifier {}
+
+impl Notifier for MailNotifier {
+    fn notify(&self, _message: &str) -> bool {
+        true
+    }
+}
+
+// Option<MailNotifier>: Some(MailNotifier) or None
+def_di_provider!(dyn Notifier, |_c| {
+    std::env::var("USE_MAIL").is_ok().then(|| MailNotifier {})
+});
+
+NotifierProvider::di().notify("hello");
+```
 
 ## Writing an `impl` block with `#[provider]`
 
