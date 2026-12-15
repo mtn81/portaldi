@@ -86,3 +86,16 @@ pub fn async_trait_attr() -> proc_macro2::TokenStream {
 pub fn null_object_expr() -> TokenStream {
     quote! { None::<portaldi::DI<Self::Output>> }
 }
+
+/// Calls `create_fn` with the container `c`.
+/// Passing the closure through a bound gives its argument the type `&DIContainer`,
+/// so that methods can be called on it without a type annotation.
+/// The lifetime is not higher-ranked, so that a returned future can borrow the container.
+pub fn call_create_fn(create_fn: &syn::ExprClosure) -> TokenStream {
+    quote! {{
+        fn typed<'a, R, F: Fn(&'a portaldi::DIContainer) -> R>(f: F) -> F {
+            f
+        }
+        (typed(#create_fn))(c)
+    }}
+}

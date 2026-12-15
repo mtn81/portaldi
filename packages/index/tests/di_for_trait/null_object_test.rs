@@ -148,7 +148,5 @@ mod mailer {
 
     pub struct UseMail;
 
-    def_di_provider!(dyn Mailer, |c: &DIContainer| c
-        .get::<UseMail>()
-        .map(|_| SmtpMailer {}));
+    def_di_provider!(dyn Mailer, |c| c.get::<UseMail>().map(|_| SmtpMailer {}));
 }

@@ -125,6 +125,40 @@ mod piyo {
 }
 
 #[tokio::test]
+async fn test_async_di_provider_calls_method_on_container() {
+    let c = &DIContainer::new();
+    assert_eq!(CorgeProvider::di_on(c).await.name(), "default");
+
+    let c = &DIContainer::new();
+    c.put_if_absent(&DI::new(CorgeName("custom")));
+    assert_eq!(CorgeProvider::di_on(c).await.name(), "custom");
+}
+
+use corge::*;
+
+mod corge {
+    use super::*;
+
+    pub trait Corge: DITarget {
+        fn name(&self) -> &'static str;
+    }
+
+    struct CorgeImpl(&'static str);
+    impl Corge for CorgeImpl {
+        fn name(&self) -> &'static str {
+            self.0
+        }
+    }
+
+    pub struct CorgeName(pub &'static str);
+
+    // the container is borrowed in the returned future, and a method is called on it
+    def_async_di_provider!(dyn Corge, |c| async move {
+        CorgeImpl(c.get::<CorgeName>().map_or("default", |n| n.0))
+    });
+}
+
+#[tokio::test]
 async fn test_async_di_provider_raw() {
     let c = &DIContainer::new();
     assert_eq!(QuxProvider::di_on(c).await.name(), "A");

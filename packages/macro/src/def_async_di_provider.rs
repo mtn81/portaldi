@@ -42,7 +42,7 @@ use syn::{parse2, spanned::Spanned as _};
 
 use crate::helper::{
     DefDiProviderInput, ProviderSource, abort_null_object_without_dyn, async_trait_attr,
-    null_object_expr,
+    call_create_fn, null_object_expr,
 };
 
 pub fn exec(input: TokenStream2) -> TokenStream2 {
@@ -61,7 +61,7 @@ pub fn exec(input: TokenStream2) -> TokenStream2 {
     });
 
     let create_expr = match source {
-        ProviderSource::Closure(create_fn) => quote! { (#create_fn)(c) },
+        ProviderSource::Closure(create_fn) => call_create_fn(&create_fn),
         ProviderSource::NullObject(kw) => {
             if kw_dyn.is_none() {
                 abort_null_object_without_dyn(kw);
