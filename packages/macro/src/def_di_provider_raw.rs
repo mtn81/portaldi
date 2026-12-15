@@ -33,7 +33,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use syn::{parse2, spanned::Spanned as _};
 
-use crate::helper::DefDiProviderInput;
+use crate::helper::{DefDiProviderInput, ProviderSource};
 
 pub fn exec(input: TokenStream2) -> TokenStream2 {
     let span = input.span();
@@ -41,8 +41,7 @@ pub fn exec(input: TokenStream2) -> TokenStream2 {
         kw_dyn,
         target_ident,
         generics,
-        create_fn,
-        ..
+        source,
     } = parse2::<DefDiProviderInput>(input).unwrap_or_else(move |_| {
         abort!(
             span,
@@ -50,6 +49,15 @@ pub fn exec(input: TokenStream2) -> TokenStream2 {
             help = "usage: def_di_provider_raw!([dyn] <TargetIdent>[<Generics>], |c| { <expression returning DI<Target>> })";
         );
     });
+
+    let create_fn = match source {
+        ProviderSource::Closure(create_fn) => create_fn,
+        ProviderSource::NullObject(kw) => abort!(
+            kw,
+            "`by null_object` cannot be used with def_di_provider_raw!";
+            help = "use def_di_provider!(dyn <TargetIdent>[<Generics>] by null_object) instead";
+        ),
+    };
 
     let ty_params_str = generics.type_params_str();
     let provider_ident = format_ident!("{}{}Provider", target_ident, ty_params_str);

@@ -81,3 +81,8 @@ pub fn async_trait_attr() -> proc_macro2::TokenStream {
         }
     }
 }
+
+/// Must be expanded inside a provider impl, where `Self::Output` is the target trait object.
+pub fn null_object_expr() -> TokenStream {
+    quote! { None::<portaldi::DI<Self::Output>> }
+}

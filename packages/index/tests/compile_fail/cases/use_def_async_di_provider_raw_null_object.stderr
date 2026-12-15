@@ -1,0 +1,8 @@
+error: `by null_object` cannot be used with def_async_di_provider_raw!
+
+         = help: use def_async_di_provider!(dyn <TargetIdent>[<Generics>] by null_object) instead
+
+ --> tests/compile_fail/cases/use_def_async_di_provider_raw_null_object.rs:5:40
+  |
+5 | def_async_di_provider_raw!(dyn Hoge by null_object);
+  |                                        ^^^^^^^^^^^
