@@ -1,3 +1,4 @@
+use super::kw;
 use proc_macro2::TokenStream;
 use quote::ToTokens;
 use syn::{
@@ -76,8 +77,15 @@ pub struct DefDiProviderInput {
     pub kw_dyn: Option<Token![dyn]>,
     pub target_ident: syn::Ident,
     pub generics: Generics_,
-    pub _comma: Token![,],
-    pub create_fn: syn::ExprClosure,
+    pub source: ProviderSource,
+}
+
+#[derive(Debug)]
+pub enum ProviderSource {
+    /// `, |c| { .. }`
+    Closure(syn::ExprClosure),
+    /// `by null_object`
+    NullObject(kw::null_object),
 }
 
 impl Parse for DefDiProviderInput {
@@ -89,15 +97,19 @@ impl Parse for DefDiProviderInput {
         };
         let target_ident = input.parse()?;
         let generics = input.parse()?;
-        let _comma = input.parse()?;
-        let create_fn = input.parse()?;
+        let source = if input.peek(kw::by) {
+            let _: kw::by = input.parse()?;
+            ProviderSource::NullObject(input.parse()?)
+        } else {
+            let _: Token![,] = input.parse()?;
+            ProviderSource::Closure(input.parse()?)
+        };
 
         Ok(DefDiProviderInput {
             kw_dyn,
             target_ident,
             generics,
-            _comma,
-            create_fn,
+            source,
         })
     }
 }
@@ -114,4 +126,12 @@ impl Parse for ProvideTarget {
         let generics = input.parse()?;
         Ok(Self { ident, generics })
     }
+}
+
+pub fn abort_null_object_without_dyn(kw: kw::null_object) -> ! {
+    proc_macro_error::abort!(
+        kw,
+        "`by null_object` can only be used for a trait object";
+        help = "add `dyn` before the target trait"
+    );
 }

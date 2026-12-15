@@ -52,6 +52,14 @@ PortalDI is a ergonomic, lightweight and compile-time dependency injection (DI) 
   }
   ```
 
+* Optional components as Null Objects.
+
+  Provide `None` for a trait that has no implementation, and keep depending on `DI<dyn T>` without branching on `Option`.
+
+  ```rust
+  def_di_provider!(dyn Notifier by null_object);
+  ```
+
 * Wasm support.
   
   * In Wasm target, PortalDI uses a single-threaded (Rc based) DI container, so `!Send` components are allowed.

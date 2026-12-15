@@ -1,0 +1,8 @@
+error: `by null_object` cannot be used with def_di_provider_raw!
+
+         = help: use def_di_provider!(dyn <TargetIdent>[<Generics>] by null_object) instead
+
+ --> tests/compile_fail/cases/use_def_di_provider_raw_null_object.rs:5:34
+  |
+5 | def_di_provider_raw!(dyn Hoge by null_object);
+  |                                  ^^^^^^^^^^^

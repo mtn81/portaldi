@@ -20,6 +20,9 @@ macro_rules! define {
         ///     // some creation logic
         /// });
         ///
+        /// // For an optional trait component, `by null_object` provides `None::<DI<dyn HogeI>>`.
+        /// // It requires `Option<DI<dyn HogeI>>` to implement `HogeI`.
+        /// def_async_di_provider!(dyn HogeI by null_object);
         /// ```
         ///
         /// [`AsyncDIProvider`]: https://docs.rs/portaldi/latest/portaldi/trait.AsyncDIProvider.html
@@ -37,7 +40,10 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use syn::{parse2, spanned::Spanned as _};
 
-use crate::helper::{DefDiProviderInput, async_trait_attr};
+use crate::helper::{
+    DefDiProviderInput, ProviderSource, abort_null_object_without_dyn, async_trait_attr,
+    null_object_expr,
+};
 
 pub fn exec(input: TokenStream2) -> TokenStream2 {
     let span = input.span();
@@ -45,15 +51,25 @@ pub fn exec(input: TokenStream2) -> TokenStream2 {
         kw_dyn,
         target_ident,
         generics,
-        create_fn,
-        ..
+        source,
     } = parse2::<DefDiProviderInput>(input).unwrap_or_else(move |_| {
         abort!(
             span,
             "invalid input format";
-            help = "usage: def_async_di_provider!([dyn] <TargetIdent>[<Generics>], |c| { <create expression> })";
+            help = "usage: def_async_di_provider!([dyn] <TargetIdent>[<Generics>], |c| { <create expression> }) or def_async_di_provider!(dyn <TargetIdent>[<Generics>] by null_object)";
         );
     });
+
+    let create_expr = match source {
+        ProviderSource::Closure(create_fn) => quote! { (#create_fn)(c) },
+        ProviderSource::NullObject(kw) => {
+            if kw_dyn.is_none() {
+                abort_null_object_without_dyn(kw);
+            }
+            let none = null_object_expr();
+            quote! { async { #none } }
+        }
+    };
 
     let ty_params_str = generics.type_params_str();
     let provider_ident = format_ident!("{}{}Provider", target_ident, ty_params_str);
@@ -68,7 +84,7 @@ pub fn exec(input: TokenStream2) -> TokenStream2 {
             type Output = #kw_dyn #target_ident #generics;
 
             async fn di_on(c: &portaldi::DIContainer) -> portaldi::DI<Self::Output> {
-                c.get_or_init_async(|| (#create_fn)(c)).await
+                c.get_or_init_async(|| #create_expr).await
             }
         }
     }

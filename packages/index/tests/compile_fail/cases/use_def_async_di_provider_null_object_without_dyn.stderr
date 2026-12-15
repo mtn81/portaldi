@@ -1,0 +1,8 @@
+error: `by null_object` can only be used for a trait object
+
+         = help: add `dyn` before the target trait
+
+ --> tests/compile_fail/cases/use_def_async_di_provider_null_object_without_dyn.rs:5:32
+  |
+5 | def_async_di_provider!(Hoge by null_object);
+  |                                ^^^^^^^^^^^

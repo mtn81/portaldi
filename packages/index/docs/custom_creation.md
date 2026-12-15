@@ -117,6 +117,58 @@ How the two macros differ:
 
 The async variants are covered in [Async components](crate::docs::async_components).
 
+## Leaving an optional trait empty (Null Object)
+
+Some dependencies are optional: an application may run without a transaction
+manager or a notifier. Instead of holding `Option<DI<dyn T>>` and branching
+everywhere, keep the field as `DI<dyn T>` and provide `None` as a Null Object
+with `by null_object`:
+
+```rust
+use portaldi::*;
+
+pub trait Notifier: DITarget {
+    fn notify(&self, message: &str) -> bool;
+}
+
+// Delegate through `DI<T>`, so that `Option<DI<dyn Notifier>>` implements `Notifier`.
+impl<T: Notifier + ?Sized> Notifier for DI<T> {
+    fn notify(&self, message: &str) -> bool {
+        (**self).notify(message)
+    }
+}
+
+// `None` does nothing.
+impl<T: Notifier> Notifier for Option<T> {
+    fn notify(&self, message: &str) -> bool {
+        match self {
+            Some(t) => t.notify(message),
+            None => false,
+        }
+    }
+}
+
+def_di_provider!(dyn Notifier by null_object); // generates NotifierProvider
+
+#[derive(DIPortal)]
+struct Hoge {
+    notifier: DI<dyn Notifier>, // no branching on Option
+}
+
+assert!(!Hoge::di().notifier.notify("hello"));
+```
+
+* `by null_object` caches `None::<DI<dyn T>>` in the container, keyed by
+  `Option<DI<dyn T>>`, and coerces it to `DI<dyn T>`.
+* The trait must be implemented for `Option<DI<dyn T>>`, which needs both
+  `impl<T: Trait + ?Sized> Trait for DI<T>` and `impl<T: Trait> Trait for Option<T>`.
+  Otherwise it fails to compile.
+* It can only be used with `dyn`.
+* To switch between a real implementation and `None` by a condition, use
+  `def_di_provider_raw!` and return `c.get_or_init(|| None::<DI<dyn T>>)` in the branch.
+* [`def_async_di_provider!`](crate::def_async_di_provider) accepts `by null_object`
+  as well.
+
 ## Writing an `impl` block with `#[provider]`
 
 If you prefer to write the constructor as a full
