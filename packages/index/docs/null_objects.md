@@ -131,6 +131,10 @@ exceptions), so an implementation that overrides a default method (such as
   also works with another attribute macro that adds `#[async_trait]` to the
   trait, if `#[impl_null_object]` is placed below that macro.
 
+Above, the attribute is found by its name, so `#[async_trait]` imported under
+another name (`use async_trait::async_trait as at;`) is not copied, and the
+signatures do not match. Place `#[impl_null_object]` below it in that case.
+
 ```rust
 use portaldi::*;
 use async_trait::async_trait;
