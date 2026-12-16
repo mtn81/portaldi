@@ -27,6 +27,28 @@ impl AsyncDIPortal for AsyncFoo {
     }
 }
 
+// `?Send` is copied from the trait to the generated impls, and `DI` is `Rc` here.
+#[impl_null_object]
+#[async_trait(?Send)]
+pub trait Notifier: DITarget {
+    #[when_null_object(None)]
+    async fn notify(&self) -> Option<String>;
+}
+
+// !Send, which is allowed in the single-threaded container
+pub struct LocalNotifier {
+    name: std::rc::Rc<String>,
+}
+
+#[async_trait(?Send)]
+impl Notifier for LocalNotifier {
+    async fn notify(&self) -> Option<String> {
+        Some(self.name.to_string())
+    }
+}
+
+def_async_di_provider!(dyn Notifier by null_object);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -54,5 +76,16 @@ mod tests {
         let c = DIContainer::new();
         let hoge = AsyncHoge::di_on(&c).await;
         println!("{:?}", hoge)
+    }
+
+    #[tokio::test]
+    async fn test_impl_null_object() {
+        let notifier = NotifierProvider::di_on(&DIContainer::new()).await;
+        assert_eq!(notifier.notify().await, None);
+
+        let notifier: DI<dyn Notifier> = DI::new(LocalNotifier {
+            name: std::rc::Rc::new("local".to_string()),
+        });
+        assert_eq!(notifier.notify().await, Some("local".to_string()));
     }
 }

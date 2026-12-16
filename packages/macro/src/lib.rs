@@ -23,5 +23,8 @@ derive_di_portal::define!();
 mod di;
 di::define!();
 
+mod impl_null_object;
+impl_null_object::define!();
+
 mod provider;
 provider::define!();

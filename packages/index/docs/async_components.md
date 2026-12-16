@@ -62,8 +62,8 @@ def_async_di_provider!(Pool, |c| async move {
 ```
 
 For an optional trait, `def_async_di_provider!(dyn FooI by null_object);`
-provides `None` as a Null Object, just like the sync version (see
-[Custom creation](crate::docs::custom_creation)).
+provides a Null Object, just like the sync version (see
+[Null objects](crate::docs::null_objects)).
 
 An async field and a concrete type can be combined:
 `#[inject(PoolImpl, async)]` resolves a `DI<dyn PoolI>` field through

@@ -1,0 +1,5 @@
+error: #[impl_null_object] must be placed above #[async_trait]
+ --> tests/compile_fail/cases/use_impl_null_object_below_async_trait.rs:6:11
+  |
+6 | pub trait Hoge: DITarget {
+  |           ^^^^

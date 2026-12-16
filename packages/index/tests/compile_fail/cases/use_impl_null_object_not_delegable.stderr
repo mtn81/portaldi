@@ -1,0 +1,17 @@
+error: #[impl_null_object] can not delegate `reset` through `DI<T>`
+
+         = help: only `&self` methods can be delegated. Give it a default implementation to leave it to the default
+
+ --> tests/compile_fail/cases/use_impl_null_object_not_delegable.rs:5:5
+  |
+5 |     fn reset(&mut self);
+  |     ^^^^^^^^^^^^^^^^^^^
+
+error: #[when_null_object] has no effect on `kind`
+
+         = help: a method without `self` (or with a typed `self`) can not tell `Some` from `None`, so the default implementation is used
+
+  --> tests/compile_fail/cases/use_impl_null_object_not_delegable.rs:10:24
+   |
+10 |     #[when_null_object("fuga")]
+   |                        ^^^^^^
