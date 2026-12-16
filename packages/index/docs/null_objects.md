@@ -184,12 +184,37 @@ be delegated to a `T` that may be unsized, and fails to compile. It compiles if
 the trait itself requires `Sized` (`trait Store: DITarget + Sized`), but then
 the trait can not be used as `dyn Trait`.
 
+## Traits with an associated type
+
+An associated type is delegated to `T` (`type Output = <T as Codec>::Output;`),
+so the trait can be used as `dyn Codec<Output = String>`. Associated consts and
+generic associated types are not supported, because a trait with them can not
+be used as `dyn Trait`.
+
+`def_di_provider!` can not take `dyn Codec<Output = String>` yet. Name it with a
+type alias, and return the null object from the closure. `by null_object` can
+not be used here, because it requires `dyn` to be written:
+
+```rust
+use portaldi::*;
+
+#[impl_null_object]
+pub trait Codec: DITarget {
+    type Output;
+
+    #[when_null_object(None)]
+    fn decode(&self, input: &str) -> Option<Self::Output>;
+}
+
+pub type StringCodec = dyn Codec<Output = String>;
+
+def_di_provider!(StringCodec, |_c| None::<DI<StringCodec>>); // generates StringCodecProvider
+
+assert_eq!(StringCodecProvider::di().decode("a"), None);
+```
+
 ## Notes
 
-* An associated type is delegated to `T`
-  (`type Output = <T as Codec>::Output;`), so it can be used as
-  `dyn Codec<Output = String>`. Associated consts and generic associated types
-  are not supported, because a trait with them can not be used as `dyn Trait`.
 * Supertraits other than [`DITarget`](crate::DITarget) must be implemented
   for `DI<T>` and `Option<T>` by yourself.
 * The default implementation runs on an `Option<T>` on `None`. If it calls a
