@@ -122,9 +122,14 @@ exceptions), so an implementation that overrides a default method (such as
 
 ## Async traits
 
-Put `#[impl_null_object]` **above** `#[async_trait]`, so that it sees the trait
-before async-trait rewrites it. The `#[async_trait]` attribute of the trait,
-including `?Send`, is copied to the generated implementations:
+`#[impl_null_object]` can be placed either above or below `#[async_trait]`.
+
+* Above: it sees the `async fn`s, and copies the `#[async_trait]` attribute of
+  the trait, including `?Send`, to the generated implementations.
+* Below: it sees the methods already rewritten by async-trait, which return
+  `Pin<Box<dyn Future>>`, and generates the implementations in that form. So it
+  also works with another attribute macro that adds `#[async_trait]` to the
+  trait, if `#[impl_null_object]` is placed below that macro.
 
 ```rust
 use portaldi::*;

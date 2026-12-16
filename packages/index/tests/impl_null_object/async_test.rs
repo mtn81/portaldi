@@ -124,3 +124,100 @@ async fn test_async_trait_attr_forms() {
     assert_eq!(PathNotifierProvider::di_on(c).await.notify().await, None);
     assert_eq!(CfgAttrNotifierProvider::di_on(c).await.notify().await, None);
 }
+
+// Placed below #[async_trait], as another macro that adds #[async_trait] would do:
+// the methods have been rewritten to return `Pin<Box<dyn Future>>` when #[impl_null_object] sees them.
+#[async_trait]
+#[impl_null_object]
+pub trait RewrittenStore: DITarget {
+    #[when_null_object(Ok(()))]
+    async fn save(&self, key: String) -> Result<(), String>;
+
+    #[when_null_object(skip_rollback(StoreCtx::none()).await.map(|_| format!("none:{key}")))]
+    async fn describe(&self, key: String) -> Result<String, String>;
+
+    async fn sum(&self, (a, b): (u32, u32)) -> u32 {
+        a + b
+    }
+
+    #[when_null_object(0)]
+    async fn bump(&mut self) -> u32 {
+        100
+    }
+
+    async fn into_count(self) -> u32
+    where
+        Self: Sized,
+    {
+        1
+    }
+
+    #[when_null_object(None)]
+    fn sync_find(&self) -> Option<u32>;
+}
+
+struct MemRewrittenStore;
+
+#[async_trait]
+impl RewrittenStore for MemRewrittenStore {
+    async fn save(&self, _key: String) -> Result<(), String> {
+        Err("saved".to_string())
+    }
+    async fn describe(&self, key: String) -> Result<String, String> {
+        Ok(format!("mem:{key}"))
+    }
+    async fn sum(&self, (a, b): (u32, u32)) -> u32 {
+        a * b
+    }
+    async fn bump(&mut self) -> u32 {
+        5
+    }
+    async fn into_count(self) -> u32 {
+        5
+    }
+    fn sync_find(&self) -> Option<u32> {
+        Some(1)
+    }
+}
+
+def_async_di_provider!(dyn RewrittenStore by null_object);
+
+#[tokio::test]
+async fn test_below_async_trait() {
+    let store = RewrittenStoreProvider::di_on(&DIContainer::new()).await;
+    assert_eq!(store.save("k".to_string()).await, Ok(()));
+    assert_eq!(
+        store.describe("k".to_string()).await,
+        Ok("none:k".to_string())
+    );
+    assert_eq!(store.sum((2, 3)).await, 5);
+    assert_eq!(store.sync_find(), None);
+
+    let store: DI<dyn RewrittenStore> = DI::new(MemRewrittenStore);
+    assert_eq!(store.save("k".to_string()).await, Err("saved".to_string()));
+    assert_eq!(
+        store.describe("k".to_string()).await,
+        Ok("mem:k".to_string())
+    );
+    assert_eq!(store.sum((2, 3)).await, 6);
+    assert_eq!(store.sync_find(), Some(1));
+
+    let mut store = Some(MemRewrittenStore);
+    assert_eq!(store.bump().await, 5);
+    assert_eq!(store.into_count().await, 5);
+    let mut store = None::<MemRewrittenStore>;
+    assert_eq!(store.bump().await, 0);
+    assert_eq!(store.into_count().await, 1);
+}
+
+#[async_trait(?Send)]
+#[impl_null_object]
+pub trait RewrittenLocal: DITarget {
+    #[when_null_object(None)]
+    async fn find(&self) -> Option<u32>;
+}
+
+#[tokio::test]
+async fn test_below_async_trait_not_send() {
+    assert_eq!(None::<DI<dyn RewrittenLocal>>.find().await, None);
+}

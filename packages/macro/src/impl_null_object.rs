@@ -10,7 +10,7 @@ macro_rules! define {
         /// `def_di_provider!(dyn Trait by null_object)` can provide it as a null object.
         ///
         /// ```ignore
-        /// #[impl_null_object] // must be above #[async_trait]
+        /// #[impl_null_object] // either above or below #[async_trait]
         /// #[async_trait]
         /// pub trait Transactor: DITarget {
         ///     #[when_null_object(Ok(Ctx::none()))]
@@ -40,8 +40,9 @@ use proc_macro_error::abort;
 use proc_macro2::{TokenStream as TokenStream2, TokenTree};
 use quote::{format_ident, quote};
 use syn::{
-    Attribute, Expr, FnArg, GenericParam, Ident, ItemTrait, Meta, ReceiverKind, Safety, Signature,
-    TraitItem, TraitItemFn, parse_quote, parse2, spanned::Spanned,
+    Attribute, Expr, FnArg, GenericArgument, GenericParam, Ident, ItemTrait, Meta, PathArguments,
+    ReceiverKind, ReturnType, Safety, Signature, TraitItem, TraitItemFn, Type, TypeParamBound,
+    parse_quote, parse2, spanned::Spanned,
 };
 
 use crate::helper::partition_attrs;
@@ -62,7 +63,6 @@ pub fn exec(attr: TokenStream2, input: TokenStream2) -> TokenStream2 {
         .filter(|a| mentions_async_trait(a))
         .cloned()
         .collect();
-    check_above_async_trait(&item_trait);
 
     let trait_ident = item_trait.ident.clone();
     let (_, trait_ty_generics, _) = item_trait.generics.split_for_impl();
@@ -113,10 +113,10 @@ pub fn exec(attr: TokenStream2, input: TokenStream2) -> TokenStream2 {
                         help = "a trait with a generic associated type can not be used as `dyn Trait`"
                     );
                 }
-                let cfg_attrs = cfg_attrs(&t.attrs);
+                let copied_attrs = copied_attrs(&t.attrs);
                 let ident = &t.ident;
                 let impl_item = quote! {
-                    #(#cfg_attrs)*
+                    #(#copied_attrs)*
                     type #ident = <#inner as #trait_path>::#ident;
                 };
                 di_items.push(impl_item.clone());
@@ -168,13 +168,13 @@ pub fn exec(attr: TokenStream2, input: TokenStream2) -> TokenStream2 {
 }
 
 fn build_fn_for_di(f: &TraitItemFn, trait_path: &TokenStream2, inner: &Ident) -> TokenStream2 {
-    let cfg_attrs = cfg_attrs(&f.attrs);
+    let copied_attrs = copied_attrs(&f.attrs);
     let RenamedArgs {
         sig, arg_idents, ..
     } = rename_args(&f.sig);
     let call = delegate(&sig, trait_path, inner, quote! { &**self }, &arg_idents);
     quote! {
-        #(#cfg_attrs)*
+        #(#copied_attrs)*
         #sig {
             #call
         }
@@ -187,7 +187,7 @@ fn build_fn_for_option(
     inner: &Ident,
     null_object_body: TokenStream2,
 ) -> TokenStream2 {
-    let cfg_attrs = cfg_attrs(&f.attrs);
+    let copied_attrs = copied_attrs(&f.attrs);
     let RenamedArgs {
         sig,
         arg_idents,
@@ -201,7 +201,7 @@ fn build_fn_for_option(
         &arg_idents,
     );
     quote! {
-        #(#cfg_attrs)*
+        #(#copied_attrs)*
         #sig {
             match self {
                 ::core::option::Option::Some(__portaldi_inner) => #call,
@@ -266,13 +266,78 @@ fn delegate(
 /// `#[when_null_object]`, or the default implementation run on the `Option<T>`.
 fn null_object_body(f: &TraitItemFn, when_null_object: Option<Expr>) -> TokenStream2 {
     match (when_null_object, &f.default) {
-        (Some(expr), _) => quote! { #expr },
+        (Some(expr), _) => match async_trait_output(&f.sig) {
+            // The output type is annotated, because it can not be inferred through `dyn Future`.
+            Some(output) => quote! {
+                ::std::boxed::Box::pin(async move {
+                    let __portaldi_ret: #output = #expr;
+                    __portaldi_ret
+                })
+            },
+            None => quote! { #expr },
+        },
+        // A default implementation rewritten by async-trait already returns `Box::pin(..)`.
         (None, Some(block)) => quote! { #block },
         (None, None) => abort!(
             f.sig,
             "no value for `{}` when it is a null object", f.sig.ident;
             help = "add #[when_null_object(<expr>)] to the method, or give it a default implementation"
         ),
+    }
+}
+
+/// The `Output` of the future, if the method has been rewritten by async-trait, that is,
+/// `#[impl_null_object]` is expanded after `#[async_trait]` (e.g. placed below it, or by
+/// another macro that adds it). Such a method returns
+/// `Pin<Box<dyn Future<Output = T> + Send + 'async_trait>>` instead of being `async`.
+fn async_trait_output(sig: &Signature) -> Option<&Type> {
+    let rewritten = sig
+        .generics
+        .params
+        .iter()
+        .any(|p| matches!(p, GenericParam::Lifetime(l) if l.lifetime.ident == "async_trait"));
+    if !rewritten {
+        return None;
+    }
+    let output = match &sig.output {
+        ReturnType::Type(_, ty) => last_type_arg(ty)
+            .and_then(last_type_arg)
+            .and_then(|ty| match ty {
+                Type::TraitObject(t) => t.bounds.iter().find_map(|b| match b {
+                    TypeParamBound::Trait(t) => t.path.segments.last(),
+                    _ => None,
+                }),
+                _ => None,
+            })
+            .and_then(|future| match &future.arguments {
+                PathArguments::AngleBracketed(args) => args.args.iter().find_map(|a| match a {
+                    GenericArgument::AssocType(t) if t.ident == "Output" => Some(&t.ty),
+                    _ => None,
+                }),
+                _ => None,
+            }),
+        ReturnType::Default => None,
+    };
+    Some(output.unwrap_or_else(|| {
+        abort!(
+            sig,
+            "#[impl_null_object] can not read the future returned by `{}`", sig.ident;
+            help = "expected `Pin<Box<dyn Future<Output = T> + ..>>` rewritten by async-trait"
+        )
+    }))
+}
+
+/// `T` of `Pin<T>` or `Box<T>`.
+fn last_type_arg(ty: &Type) -> Option<&Type> {
+    let Type::Path(path) = ty else {
+        return None;
+    };
+    match &path.path.segments.last()?.arguments {
+        PathArguments::AngleBracketed(args) => args.args.iter().find_map(|a| match a {
+            GenericArgument::Type(t) => Some(t),
+            _ => None,
+        }),
+        _ => None,
     }
 }
 
@@ -314,21 +379,6 @@ fn receiver_of(sig: &Signature) -> Receiver {
     }
 }
 
-/// Async methods rewritten by async-trait can not be delegated as written in the trait.
-fn check_above_async_trait(item_trait: &ItemTrait) {
-    let rewritten = item_trait.items.iter().any(|trait_item| {
-        matches!(trait_item, TraitItem::Fn(f) if f.sig.generics.params.iter().any(
-            |p| matches!(p, GenericParam::Lifetime(l) if l.lifetime.ident == "async_trait"),
-        ))
-    });
-    if rewritten {
-        abort!(
-            item_trait.ident,
-            "#[impl_null_object] must be placed above #[async_trait]"
-        );
-    }
-}
-
 /// `#[async_trait]`, `#[async_trait(?Send)]`, `#[async_trait::async_trait]` or a `cfg_attr` containing one.
 fn mentions_async_trait(attr: &Attribute) -> bool {
     if attr
@@ -355,6 +405,11 @@ fn contains_ident(tokens: &TokenStream2, name: &str) -> bool {
     })
 }
 
-fn cfg_attrs(attrs: &[Attribute]) -> Vec<&Attribute> {
-    attrs.iter().filter(|a| a.path().is_ident("cfg")).collect()
+/// `#[cfg]` must match the trait. `#[allow]` is also copied, because async-trait adds it to
+/// the methods for the code it generates.
+fn copied_attrs(attrs: &[Attribute]) -> Vec<&Attribute> {
+    attrs
+        .iter()
+        .filter(|a| a.path().is_ident("cfg") || a.path().is_ident("allow"))
+        .collect()
 }
