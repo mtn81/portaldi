@@ -9,3 +9,4 @@ mod di_for_complex_component_creation;
 mod di_for_concrete_type;
 mod di_for_trait;
 mod global;
+mod impl_null_object;

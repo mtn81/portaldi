@@ -9,6 +9,9 @@ pub mod traits {}
 #[doc = include_str!("../docs/custom_creation.md")]
 pub mod custom_creation {}
 
+#[doc = include_str!("../docs/null_objects.md")]
+pub mod null_objects {}
+
 #[doc = include_str!("../docs/async_components.md")]
 pub mod async_components {}
 

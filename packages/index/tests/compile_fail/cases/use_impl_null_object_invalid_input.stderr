@@ -1,0 +1,11 @@
+error: #[impl_null_object] takes no arguments
+ --> tests/compile_fail/cases/use_impl_null_object_invalid_input.rs:3:20
+  |
+3 | #[impl_null_object(Hoge)]
+  |                    ^^^^
+
+error: #[impl_null_object] must be on a trait: expected `trait`
+ --> tests/compile_fail/cases/use_impl_null_object_invalid_input.rs:7:1
+  |
+7 | pub struct Fuga;
+  | ^^^

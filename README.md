@@ -57,6 +57,12 @@ PortalDI is a ergonomic, lightweight and compile-time dependency injection (DI) 
   Provide `None` for a trait that has no implementation, and keep depending on `DI<dyn T>` without branching on `Option`.
 
   ```rust
+  #[impl_null_object]
+  pub trait Notifier: DITarget {
+      #[when_null_object(false)]
+      fn notify(&self, message: &str) -> bool;
+  }
+
   def_di_provider!(dyn Notifier by null_object);
   ```
 

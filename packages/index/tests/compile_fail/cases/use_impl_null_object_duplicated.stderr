@@ -1,0 +1,5 @@
+error: #[when_null_object] is specified more than once
+ --> tests/compile_fail/cases/use_impl_null_object_duplicated.rs:6:5
+  |
+6 |     #[when_null_object(Some(1))]
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

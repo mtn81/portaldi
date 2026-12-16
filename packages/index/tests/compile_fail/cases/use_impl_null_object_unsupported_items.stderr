@@ -1,0 +1,19 @@
+error: #[impl_null_object] does not support an associated const
+
+         = help: a trait with an associated const can not be used as `dyn Trait`
+
+ --> tests/compile_fail/cases/use_impl_null_object_unsupported_items.rs:5:5
+  |
+5 |     const NAME: &'static str;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: #[impl_null_object] does not support a generic associated type
+
+         = help: a trait with a generic associated type can not be used as `dyn Trait`
+
+  --> tests/compile_fail/cases/use_impl_null_object_unsupported_items.rs:10:5
+   |
+10 | /     type Iter<'a>: Iterator<Item = &'a str>
+11 | |     where
+12 | |         Self: 'a;
+   | |_________________^
