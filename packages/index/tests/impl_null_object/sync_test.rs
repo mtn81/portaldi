@@ -229,3 +229,19 @@ fn test_sized_trait() {
     assert_eq!(Some(MemSizedStore).name(), "mem");
     assert_eq!(None::<MemSizedStore>.name(), "default");
 }
+
+// The generated impls must not warn about the deprecated trait and method (`#![deny(warnings)]`).
+#[impl_null_object]
+#[deprecated]
+pub trait OldStore: DITarget {
+    #[deprecated]
+    #[when_null_object(None)]
+    fn find(&self) -> Option<u32>;
+}
+
+#[test]
+#[allow(deprecated)]
+fn test_deprecated_trait() {
+    let store: Option<DI<dyn OldStore>> = None;
+    assert_eq!(store.find(), None);
+}

@@ -10,8 +10,8 @@ error[E0277]: the size for values of type `__PortaldiT` cannot be known at compi
 note: required by a bound in `Hoge::name`
  --> tests/compile_fail/cases/use_impl_null_object_self_bound.rs:7:15
   |
+4 | pub trait Hoge: DITarget {
 5 |     fn name(&self) -> &'static str
-  |        ---- required by a bound in this associated function
 6 |     where
 7 |         Self: Sized,
   |               ^^^^^ required by this bound in `Hoge::name`

@@ -152,11 +152,14 @@ pub fn exec(attr: TokenStream2, input: TokenStream2) -> TokenStream2 {
     quote! {
         #item_trait
 
+        // The generated impls refer to the trait and its methods, which may be deprecated.
+        #[allow(deprecated)]
         #(#async_trait_attrs)*
         #unsafety impl #di_impl_generics #trait_path for portaldi::DI<#inner> #di_where_clause {
             #(#di_items)*
         }
 
+        #[allow(deprecated)]
         #(#async_trait_attrs)*
         #unsafety impl #option_impl_generics #trait_path for ::core::option::Option<#inner> #option_where_clause {
             #(#option_items)*
