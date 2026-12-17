@@ -35,16 +35,96 @@ assert!(!Hoge::di().notifier.notify("hello"));
 * `impl<T: Notifier> Notifier for Option<T>`, which delegates to `T` on `Some`,
   and returns the value of `#[when_null_object(..)]` on `None`.
 
-With both, `Option<DI<dyn Notifier>>` implements `Notifier`. `by null_object`
-caches `None::<DI<dyn Notifier>>` in the container, keyed by
+With both, `Option<DI<dyn Notifier>>` implements `Notifier`. It also implements
+[`NullObject`](crate::NullObject) for `dyn Notifier`, which gives the null
+object (see below). `by null_object` caches the null object
+`None::<DI<dyn Notifier>>` in the container, keyed by
 `Option<DI<dyn Notifier>>`, and coerces it to `DI<dyn Notifier>`.
 
 * `by null_object` can only be used with `dyn`, and fails to compile unless
-  `Option<DI<dyn T>>` implements the trait.
+  `dyn T` implements `NullObject`.
 * [`def_async_di_provider!`](crate::def_async_di_provider) accepts
   `by null_object` as well.
-* You can also write the two implementations by hand instead of using
-  `#[impl_null_object]`.
+
+## Null objects without the container
+
+Where a component is built without the container, such as in a test or as a
+default value, `DI::null_object()` gives the null object as `DI<dyn T>`, and
+`<dyn T>::null_object()` gives it as the `Option<DI<dyn T>>` itself:
+
+```rust
+use portaldi::*;
+
+#[impl_null_object]
+pub trait Notifier: DITarget {
+    #[when_null_object(false)]
+    fn notify(&self, message: &str) -> bool;
+}
+
+struct Hoge {
+    notifier: DI<dyn Notifier>,
+}
+
+// DI<dyn Notifier>, inferred from the field
+let hoge = Hoge { notifier: DI::null_object() };
+assert!(!hoge.notifier.notify("hello"));
+
+// with the type written
+let notifier = DI::<dyn Notifier>::null_object();
+assert!(!notifier.notify("hello"));
+
+// Option<DI<dyn Notifier>>, as a value that implements Notifier
+fn send<N: Notifier>(notifier: N) -> bool {
+    notifier.notify("hello")
+}
+assert!(!send(<dyn Notifier>::null_object()));
+```
+
+They are defined by the [`NullObject`](crate::NullObject) trait, which
+`#[impl_null_object]` implements for `dyn Trait` (and `dyn Trait<A>` for a
+generic trait). `DI::null_object()` comes from
+[`DINullObject`](crate::DINullObject), because `DI` is an alias of `Arc` (`Rc`
+with the `single_thread` cfg). Both are in `portaldi::*`.
+
+Because of `NullObject`, `#[impl_null_object]` can only be put on a trait that
+can be used as `dyn Trait` (dyn compatible). On other traits, such as one that
+requires `Sized` or has a native `async fn`, it fails to compile with E0038.
+
+## Implementing by hand
+
+You can also write the two implementations by hand instead of using
+`#[impl_null_object]`. Then implement `NullObject` too, to use `by null_object`
+and `DI::null_object()`:
+
+```rust
+use portaldi::*;
+
+pub trait Notifier: DITarget {
+    fn notify(&self, message: &str) -> bool;
+}
+
+impl<T: Notifier + ?Sized> Notifier for DI<T> {
+    fn notify(&self, message: &str) -> bool {
+        (**self).notify(message)
+    }
+}
+
+impl<T: Notifier> Notifier for Option<T> {
+    fn notify(&self, message: &str) -> bool {
+        self.as_ref().is_some_and(|t| t.notify(message))
+    }
+}
+
+impl NullObject for dyn Notifier {
+    fn null_object_in_di() -> DI<Self> {
+        DI::new(Self::null_object())
+    }
+}
+
+def_di_provider!(dyn Notifier by null_object);
+
+assert!(!NotifierProvider::di().notify("hello"));
+```
 
 ## Switching by a condition
 
@@ -160,9 +240,8 @@ assert_eq!(tx.begin().await, Ok(TxCtx(None)));
 # }
 ```
 
-A trait with native `async fn` (without `#[async_trait]`) works with
-`#[impl_null_object]` too, but it can not be used as `dyn Trait`, so it can not
-be provided `by null_object`.
+A trait with native `async fn` (without `#[async_trait]`) can not be used as
+`dyn Trait`, so `#[impl_null_object]` can not be put on it.
 
 ## Methods that can not be delegated
 
@@ -180,9 +259,7 @@ handled by their receiver:
   `#[when_null_object]` on it fails to compile.
 
 A `&self` method with a bound on `Self`, such as `where Self: Sized`, can not
-be delegated to a `T` that may be unsized, and fails to compile. It compiles if
-the trait itself requires `Sized` (`trait Store: DITarget + Sized`), but then
-the trait can not be used as `dyn Trait`.
+be delegated to a `T` that may be unsized, and fails to compile.
 
 ## Traits with an associated type
 
@@ -191,6 +268,8 @@ so the trait can be used as `dyn Codec<Output = String>`. Associated consts and
 generic associated types are not supported, because a trait with them can not
 be used as `dyn Trait`.
 
+`NullObject` is implemented for `dyn Codec<Output = O>` with any `O`, so
+`DI::<dyn Codec<Output = String>>::null_object()` works.
 `def_di_provider!` can not take `dyn Codec<Output = String>` yet. Name it with a
 type alias, and return the null object from the closure. `by null_object` can
 not be used here, because it requires `dyn` to be written:
@@ -208,7 +287,7 @@ pub trait Codec: DITarget {
 
 pub type StringCodec = dyn Codec<Output = String>;
 
-def_di_provider!(StringCodec, |_c| None::<DI<StringCodec>>); // generates StringCodecProvider
+def_di_provider!(StringCodec, |_c| StringCodec::null_object()); // generates StringCodecProvider
 
 assert_eq!(StringCodecProvider::di().decode("a"), None);
 ```

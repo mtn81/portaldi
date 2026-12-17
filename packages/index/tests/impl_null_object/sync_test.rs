@@ -200,34 +200,8 @@ fn test_associated_type() {
     let codec: DI<dyn Codec<Output = String>> = DI::new(UpperCodec);
     assert_eq!(codec.decode("a"), Some("A".to_string()));
 
-    let codec: DI<dyn Codec<Output = String>> = DI::new(None::<DI<dyn Codec<Output = String>>>);
+    let codec: DI<dyn Codec<Output = String>> = DI::null_object();
     assert_eq!(codec.decode("a"), None);
-}
-
-// `T: SizedStore` implies `T: Sized`, so a `where Self: Sized` method can be delegated too.
-#[impl_null_object]
-pub trait SizedStore: DITarget + Sized {
-    fn name(&self) -> &'static str
-    where
-        Self: Sized,
-    {
-        "default"
-    }
-}
-
-struct MemSizedStore;
-
-impl SizedStore for MemSizedStore {
-    fn name(&self) -> &'static str {
-        "mem"
-    }
-}
-
-#[test]
-fn test_sized_trait() {
-    assert_eq!(DI::new(MemSizedStore).name(), "mem");
-    assert_eq!(Some(MemSizedStore).name(), "mem");
-    assert_eq!(None::<MemSizedStore>.name(), "default");
 }
 
 // The generated impls must not warn about the deprecated trait and method (`#![deny(warnings)]`).
@@ -242,6 +216,6 @@ pub trait OldStore: DITarget {
 #[test]
 #[allow(deprecated)]
 fn test_deprecated_trait() {
-    let store: Option<DI<dyn OldStore>> = None;
+    let store = <dyn OldStore>::null_object();
     assert_eq!(store.find(), None);
 }

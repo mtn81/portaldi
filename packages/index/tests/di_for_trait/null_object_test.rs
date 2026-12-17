@@ -72,6 +72,12 @@ mod notifier {
         }
     }
 
+    impl NullObject for dyn Notifier {
+        fn null_object_in_di() -> DI<Self> {
+            DI::new(Self::null_object())
+        }
+    }
+
     def_di_provider!(dyn Notifier by null_object);
 }
 
@@ -91,6 +97,12 @@ mod label {
     impl<A, T: Label<A>> Label<A> for Option<T> {
         fn label(&self) -> Option<A> {
             self.as_ref().and_then(|t| t.label())
+        }
+    }
+
+    impl<A: 'static> NullObject for dyn Label<A> {
+        fn null_object_in_di() -> DI<Self> {
+            DI::new(Self::null_object())
         }
     }
 
@@ -119,6 +131,12 @@ mod sender {
                 Some(t) => t.send().await,
                 None => None,
             }
+        }
+    }
+
+    impl NullObject for dyn Sender {
+        fn null_object_in_di() -> DI<Self> {
+            DI::new(Self::null_object())
         }
     }
 
