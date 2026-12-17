@@ -1,0 +1,33 @@
+error[E0038]: the trait `NativeAsync` is not dyn compatible
+ --> tests/compile_fail/cases/use_impl_null_object_not_dyn_compatible.rs:3:1
+  |
+3 | #[impl_null_object]
+  | ^^^^^^^^^^^^^^^^^^^ `NativeAsync` is not dyn compatible
+  |
+note: for a trait to be dyn compatible it needs to allow building a vtable
+      for more information, visit <https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility>
+ --> tests/compile_fail/cases/use_impl_null_object_not_dyn_compatible.rs:6:14
+  |
+4 | pub trait NativeAsync: DITarget {
+  |           ----------- this trait is not dyn compatible...
+5 |     #[when_null_object(None)]
+6 |     async fn find(&self) -> Option<u32>;
+  |              ^^^^ ...because method `find` is `async`
+  = help: consider moving `find` to another trait
+  = note: this error originates in the attribute macro `impl_null_object` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0038]: the trait `SizedTrait` is not dyn compatible
+  --> tests/compile_fail/cases/use_impl_null_object_not_dyn_compatible.rs:9:1
+   |
+ 9 | #[impl_null_object]
+   | ^^^^^^^^^^^^^^^^^^^ `SizedTrait` is not dyn compatible
+   |
+note: for a trait to be dyn compatible it needs to allow building a vtable
+      for more information, visit <https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility>
+  --> tests/compile_fail/cases/use_impl_null_object_not_dyn_compatible.rs:10:34
+   |
+10 | pub trait SizedTrait: DITarget + Sized {
+   |           ----------             ^^^^^ ...because it requires `Self: Sized`
+   |           |
+   |           this trait is not dyn compatible...
+   = note: this error originates in the attribute macro `impl_null_object` (in Nightly builds, run with -Z macro-backtrace for more info)

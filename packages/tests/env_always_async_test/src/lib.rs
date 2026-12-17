@@ -29,6 +29,12 @@ impl<T: Notifier> Notifier for Option<T> {
     }
 }
 
+impl NullObject for dyn Notifier {
+    fn null_object_in_di() -> DI<Self> {
+        DI::new(Self::null_object())
+    }
+}
+
 def_async_di_provider!(dyn Notifier by null_object);
 
 #[cfg(test)]

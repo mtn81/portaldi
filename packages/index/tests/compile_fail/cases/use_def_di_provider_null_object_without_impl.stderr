@@ -1,3 +1,13 @@
+error[E0277]: `(dyn Hoge + 'static)` has no null object
+ --> tests/compile_fail/cases/use_def_di_provider_null_object_without_impl.rs:5:1
+  |
+5 | def_di_provider!(dyn Hoge by null_object);
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(dyn Hoge + 'static)` does not implement `NullObject`
+  |
+  = help: the trait `NullObject` is not implemented for `(dyn Hoge + 'static)`
+  = note: add `#[impl_null_object]` to the trait, or implement `NullObject` for the trait object by hand
+  = note: this error originates in the macro `def_di_provider` (in Nightly builds, run with -Z macro-backtrace for more info)
+
 error[E0277]: the trait bound `Option<Arc<dyn Hoge>>: Hoge` is not satisfied
  --> tests/compile_fail/cases/use_def_di_provider_null_object_without_impl.rs:5:1
   |

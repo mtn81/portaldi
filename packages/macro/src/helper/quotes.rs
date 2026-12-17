@@ -83,8 +83,9 @@ pub fn async_trait_attr() -> proc_macro2::TokenStream {
 }
 
 /// Must be expanded inside a provider impl, where `Self::Output` is the target trait object.
+/// Requiring `NullObject` tells to add `#[impl_null_object]` when the trait lacks it.
 pub fn null_object_expr() -> TokenStream {
-    quote! { None::<portaldi::DI<Self::Output>> }
+    quote! { <Self::Output as portaldi::NullObject>::null_object() }
 }
 
 /// Calls `create_fn` with the container `c`.

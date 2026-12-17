@@ -64,6 +64,9 @@ PortalDI is a ergonomic, lightweight and compile-time dependency injection (DI) 
   }
 
   def_di_provider!(dyn Notifier by null_object);
+
+  // without the container (e.g. in tests)
+  let notifier: DI<dyn Notifier> = DI::null_object();
   ```
 
 * Wasm support.

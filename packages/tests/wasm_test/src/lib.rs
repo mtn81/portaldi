@@ -87,5 +87,8 @@ mod tests {
             name: std::rc::Rc::new("local".to_string()),
         });
         assert_eq!(notifier.notify().await, Some("local".to_string()));
+
+        let notifier: DI<dyn Notifier> = DI::null_object();
+        assert_eq!(notifier.notify().await, None);
     }
 }

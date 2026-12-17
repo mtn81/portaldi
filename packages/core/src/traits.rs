@@ -122,6 +122,48 @@ pub trait AsyncDIProvider {
     }
 }
 
+/// A trait object that has a null object: `Option<DI<Self>>` implements the trait, and `None` does nothing.
+///
+/// `#[impl_null_object]` implements it for `dyn Trait`. A trait that implements
+/// `Option<T>` by hand implements it by hand too:
+///
+/// ```ignore
+/// impl NullObject for dyn Notifier {
+///     fn null_object_in_di() -> DI<Self> {
+///         DI::new(Self::null_object())
+///     }
+/// }
+/// ```
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` has no null object",
+    label = "`{Self}` does not implement `NullObject`",
+    note = "add `#[impl_null_object]` to the trait, or implement `NullObject` for the trait object by hand"
+)]
+pub trait NullObject {
+    /// The null object as the `Option<DI<Self>>` that implements the trait.
+    fn null_object() -> Option<DI<Self>> {
+        None
+    }
+
+    /// The null object as `DI<Self>`, which `DI::null_object()` returns.
+    ///
+    /// Implement it as `DI::new(Self::null_object())`. It can not be a default implementation,
+    /// because converting `DI<Option<DI<Self>>>` into `DI<Self>` needs the concrete trait object.
+    fn null_object_in_di() -> DI<Self>;
+}
+
+/// Adds `DI::null_object()`. (`DI` is an alias of `Arc` / `Rc`, which can not have an inherent method here.)
+pub trait DINullObject {
+    /// The null object of the trait object `T` as `DI<T>`.
+    fn null_object() -> Self;
+}
+
+impl<T: NullObject + ?Sized> DINullObject for DI<T> {
+    fn null_object() -> Self {
+        T::null_object_in_di()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

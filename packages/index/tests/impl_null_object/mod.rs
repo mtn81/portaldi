@@ -2,4 +2,5 @@
 #![deny(warnings)]
 
 mod async_test;
+mod null_object_trait_test;
 mod sync_test;

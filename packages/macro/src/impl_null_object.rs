@@ -6,8 +6,9 @@ macro_rules! define {
         /// * `impl<T: Trait> Trait for Option<T>` delegates to `T` on `Some`, and does
         ///   what `#[when_null_object(<expr>)]` (or the default implementation) says on `None`.
         ///
-        /// With both, `Option<DI<dyn Trait>>` implements the trait, so that
-        /// `def_di_provider!(dyn Trait by null_object)` can provide it as a null object.
+        /// With both, `Option<DI<dyn Trait>>` implements the trait. It also implements `NullObject`
+        /// for `dyn Trait`, so the trait must be dyn compatible, and
+        /// `def_di_provider!(dyn Trait by null_object)` and `DI::<dyn Trait>::null_object()` give the null object.
         ///
         /// ```ignore
         /// #[impl_null_object] // either above or below #[async_trait]
@@ -41,8 +42,8 @@ use proc_macro2::{TokenStream as TokenStream2, TokenTree};
 use quote::{format_ident, quote};
 use syn::{
     Attribute, Expr, FnArg, GenericArgument, GenericParam, Ident, ItemTrait, Meta, PathArguments,
-    ReceiverKind, ReturnType, Safety, Signature, TraitItem, TraitItemFn, Type, TypeParamBound,
-    parse_quote, parse2, spanned::Spanned,
+    ReceiverKind, ReturnType, Safety, Signature, TraitItem, TraitItemFn, TraitItemType, Type,
+    TypeParamBound, WherePredicate, parse_quote, parse2, spanned::Spanned,
 };
 
 use crate::helper::partition_attrs;
@@ -71,6 +72,7 @@ pub fn exec(attr: TokenStream2, input: TokenStream2) -> TokenStream2 {
 
     let mut di_items = Vec::new();
     let mut option_items = Vec::new();
+    let mut assoc_types = Vec::new();
     for trait_item in item_trait.items.iter_mut() {
         match trait_item {
             TraitItem::Fn(f) => {
@@ -121,6 +123,7 @@ pub fn exec(attr: TokenStream2, input: TokenStream2) -> TokenStream2 {
                 };
                 di_items.push(impl_item.clone());
                 option_items.push(impl_item);
+                assoc_types.push(t.clone());
             }
             TraitItem::Const(c) => abort!(
                 c,
@@ -148,6 +151,7 @@ pub fn exec(attr: TokenStream2, input: TokenStream2) -> TokenStream2 {
     };
     let (di_impl_generics, _, di_where_clause) = di_generics.split_for_impl();
     let (option_impl_generics, _, option_where_clause) = option_generics.split_for_impl();
+    let null_object_impl = build_null_object_impl(&item_trait, &assoc_types);
 
     quote! {
         #item_trait
@@ -163,6 +167,74 @@ pub fn exec(attr: TokenStream2, input: TokenStream2) -> TokenStream2 {
         #(#async_trait_attrs)*
         #unsafety impl #option_impl_generics #trait_path for ::core::option::Option<#inner> #option_where_clause {
             #(#option_items)*
+        }
+
+        #null_object_impl
+    }
+}
+
+/// `impl NullObject for dyn Trait<.., Assoc = __PortaldiAssoc>`. Associated types must be
+/// specified in a trait object, so each of them becomes a type parameter of the impl.
+fn build_null_object_impl(item_trait: &ItemTrait, assoc_types: &[TraitItemType]) -> TokenStream2 {
+    let trait_ident = &item_trait.ident;
+    let mut generics = item_trait.generics.clone();
+    let mut args: Vec<TokenStream2> = item_trait
+        .generics
+        .params
+        .iter()
+        .map(|p| match p {
+            GenericParam::Lifetime(l) => {
+                let l = &l.lifetime;
+                quote! { #l }
+            }
+            GenericParam::Type(t) => {
+                let ident = &t.ident;
+                quote! { #ident }
+            }
+            GenericParam::Const(c) => {
+                let ident = &c.ident;
+                quote! { #ident }
+            }
+        })
+        .collect();
+    for t in assoc_types {
+        let ident = &t.ident;
+        let param = format_ident!("__PortaldiAssoc{}", ident);
+        let bounds = &t.bounds;
+        generics.params.push(parse_quote!(#param: #bounds));
+        args.push(quote! { #ident = #param });
+    }
+    // A trait object is `'static` by default, and so must be the null object coerced into it.
+    let static_bounds: Vec<TokenStream2> = generics
+        .params
+        .iter()
+        .filter_map(|p| match p {
+            GenericParam::Lifetime(l) => {
+                let l = &l.lifetime;
+                Some(quote! { #l: 'static })
+            }
+            GenericParam::Type(t) => {
+                let ident = &t.ident;
+                Some(quote! { #ident: 'static })
+            }
+            GenericParam::Const(_) => None,
+        })
+        .collect();
+    generics.make_where_clause().predicates.extend(
+        static_bounds
+            .into_iter()
+            .map(|b| -> WherePredicate { parse_quote!(#b) }),
+    );
+    let (impl_generics, _, where_clause) = generics.split_for_impl();
+    let args = (!args.is_empty()).then(|| quote! { <#(#args),*> });
+    let dyn_trait = quote! { dyn #trait_ident #args };
+
+    quote! {
+        #[allow(deprecated)]
+        impl #impl_generics portaldi::NullObject for #dyn_trait #where_clause {
+            fn null_object_in_di() -> portaldi::DI<Self> {
+                portaldi::DI::new(<Self as portaldi::NullObject>::null_object())
+            }
         }
     }
 }

@@ -76,28 +76,6 @@ async fn test_delegates() {
     assert!(tx.enabled().await);
 }
 
-// A trait with native async methods can not be `dyn`, but works with concrete types.
-#[impl_null_object]
-trait NativeStore: DITarget {
-    #[when_null_object(None)]
-    async fn find(&self) -> Option<u32>;
-}
-
-struct MemNativeStore;
-
-impl NativeStore for MemNativeStore {
-    async fn find(&self) -> Option<u32> {
-        Some(1)
-    }
-}
-
-#[tokio::test]
-async fn test_native_async() {
-    assert_eq!(None::<MemNativeStore>.find().await, None);
-    assert_eq!(Some(MemNativeStore).find().await, Some(1));
-    assert_eq!(DI::new(MemNativeStore).find().await, Some(1));
-}
-
 // The async-trait attribute is found by the last path segment, or inside `cfg_attr`.
 #[impl_null_object]
 #[async_trait::async_trait]
@@ -219,5 +197,5 @@ pub trait RewrittenLocal: DITarget {
 
 #[tokio::test]
 async fn test_below_async_trait_not_send() {
-    assert_eq!(None::<DI<dyn RewrittenLocal>>.find().await, None);
+    assert_eq!(<dyn RewrittenLocal>::null_object().find().await, None);
 }
