@@ -88,7 +88,8 @@ with the `single_thread` cfg). Both are in `portaldi::*`.
 
 Because of `NullObject`, `#[impl_null_object]` can only be put on a trait that
 can be used as `dyn Trait` (dyn compatible). On other traits, such as one that
-requires `Sized` or has a native `async fn`, it fails to compile with E0038.
+requires `Sized`, has a native `async fn` or an associated const, it fails to
+compile with E0038.
 
 ## Implementing by hand
 
@@ -264,9 +265,9 @@ be delegated to a `T` that may be unsized, and fails to compile.
 ## Traits with an associated type
 
 An associated type is delegated to `T` (`type Output = <T as Codec>::Output;`),
-so the trait can be used as `dyn Codec<Output = String>`. Associated consts and
-generic associated types are not supported, because a trait with them can not
-be used as `dyn Trait`.
+so the trait can be used as `dyn Codec<Output = String>`. Generic associated
+types are not supported. A trait with an associated const can not be used as
+`dyn Trait`, so it fails to compile with E0038.
 
 `NullObject` is implemented for `dyn Codec<Output = O>` with any `O`, so
 `DI::<dyn Codec<Output = String>>::null_object()` works.
@@ -292,10 +293,75 @@ def_di_provider!(StringCodec, |_c| StringCodec::null_object()); // generates Str
 assert_eq!(StringCodecProvider::di().decode("a"), None);
 ```
 
+## Delegating without a null object
+
+For some traits, doing nothing is never safe: a store that silently drops
+events breaks what its readers rely on. Such a trait should not have a null
+object, but may still need the `DI<T>` implementation, for example to wrap a
+component shared through DI (`LoggingStore<DI<dyn Store>>`).
+
+[`#[impl_di_delegate]`](macro@crate::impl_di_delegate) generates only
+`impl<T: Trait + ?Sized> Trait for DI<T>`, the first half of
+`#[impl_null_object]`:
+
+```rust
+use portaldi::*;
+
+#[impl_di_delegate]
+pub trait Store: DITarget {
+    fn find(&self, id: u32) -> Option<String>;
+
+    // delegated as well, so an override of `T` is used through DI<T>
+    fn exists(&self, id: u32) -> bool {
+        self.find(id).is_some()
+    }
+}
+
+struct MemStore;
+
+impl Store for MemStore {
+    fn find(&self, id: u32) -> Option<String> {
+        (id == 1).then(|| "one".to_string())
+    }
+    fn exists(&self, _id: u32) -> bool {
+        true
+    }
+}
+
+struct LoggingStore<S> {
+    inner: S,
+}
+
+impl<S: Store> Store for LoggingStore<S> {
+    fn find(&self, id: u32) -> Option<String> {
+        println!("find {id}");
+        self.inner.find(id)
+    }
+    fn exists(&self, id: u32) -> bool {
+        self.inner.exists(id)
+    }
+}
+
+let inner: DI<dyn Store> = DI::new(MemStore);
+let store = LoggingStore { inner };
+assert!(store.exists(2));
+```
+
+* The methods are handled as by the `DI<T>` column of the table above, and
+  it can be placed either above or below `#[async_trait]`.
+* `#[when_null_object]` on a method fails to compile.
+* `Option<T>` does not implement the trait, and `dyn Trait` does not implement
+  `NullObject`, so `by null_object` and `DI::null_object()` fail to compile.
+* Unlike `#[impl_null_object]`, it does not require the trait to be dyn
+  compatible. So a trait with an associated const can be used, and the const
+  is delegated (`const NAME: &str = <T as Trait>::NAME;`). Generic associated
+  types are not supported.
+
 ## Notes
 
 * Supertraits other than [`DITarget`](crate::DITarget) must be implemented
-  for `DI<T>` and `Option<T>` by yourself.
+  for `DI<T>` and `Option<T>` (only `DI<T>` with `#[impl_di_delegate]`) by
+  yourself.
 * The default implementation runs on an `Option<T>` on `None`. If it calls a
   `&self` method whose name is also an inherent `&self` method of `Option`
   (such as `is_some` or `iter`), the inherent method is called. Use

@@ -1,19 +1,24 @@
-error: #[impl_null_object] does not support an associated const
-
-         = help: a trait with an associated const can not be used as `dyn Trait`
-
- --> tests/compile_fail/cases/use_impl_null_object_unsupported_items.rs:5:5
-  |
-5 |     const NAME: &'static str;
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
-
 error: #[impl_null_object] does not support a generic associated type
-
-         = help: a trait with a generic associated type can not be used as `dyn Trait`
-
   --> tests/compile_fail/cases/use_impl_null_object_unsupported_items.rs:10:5
    |
 10 | /     type Iter<'a>: Iterator<Item = &'a str>
 11 | |     where
 12 | |         Self: 'a;
    | |_________________^
+
+error[E0038]: the trait `Hoge` is not dyn compatible
+ --> tests/compile_fail/cases/use_impl_null_object_unsupported_items.rs:3:1
+  |
+3 | #[impl_null_object]
+  | ^^^^^^^^^^^^^^^^^^^ `Hoge` is not dyn compatible
+  |
+note: for a trait to be dyn compatible it needs to allow building a vtable
+      for more information, visit <https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility>
+ --> tests/compile_fail/cases/use_impl_null_object_unsupported_items.rs:5:11
+  |
+4 | pub trait Hoge: DITarget {
+  |           ---- this trait is not dyn compatible...
+5 |     const NAME: &'static str;
+  |           ^^^^ ...because it contains associated const `NAME`
+  = help: consider moving `NAME` to another trait
+  = note: this error originates in the attribute macro `impl_null_object` (in Nightly builds, run with -Z macro-backtrace for more info)

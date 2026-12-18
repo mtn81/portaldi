@@ -49,6 +49,19 @@ impl Notifier for LocalNotifier {
 
 def_async_di_provider!(dyn Notifier by null_object);
 
+#[impl_di_delegate]
+#[async_trait(?Send)]
+pub trait Recorder: DITarget {
+    async fn record(&self) -> Option<String>;
+}
+
+#[async_trait(?Send)]
+impl Recorder for LocalNotifier {
+    async fn record(&self) -> Option<String> {
+        Some(self.name.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,5 +103,13 @@ mod tests {
 
         let notifier: DI<dyn Notifier> = DI::null_object();
         assert_eq!(notifier.notify().await, None);
+    }
+
+    #[tokio::test]
+    async fn test_impl_di_delegate() {
+        let recorder: DI<dyn Recorder> = DI::new(LocalNotifier {
+            name: std::rc::Rc::new("local".to_string()),
+        });
+        assert_eq!(recorder.record().await, Some("local".to_string()));
     }
 }

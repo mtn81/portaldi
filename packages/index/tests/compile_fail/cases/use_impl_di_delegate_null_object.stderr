@@ -1,0 +1,23 @@
+error[E0277]: `(dyn Hoge + 'static)` has no null object
+ --> tests/compile_fail/cases/use_impl_di_delegate_null_object.rs:8:1
+  |
+8 | def_di_provider!(dyn Hoge by null_object);
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(dyn Hoge + 'static)` does not implement `NullObject`
+  |
+  = help: the trait `NullObject` is not implemented for `(dyn Hoge + 'static)`
+  = note: add `#[impl_null_object]` to the trait, or implement `NullObject` for the trait object by hand
+  = note: this error originates in the macro `def_di_provider` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `Option<Arc<dyn Hoge>>: Hoge` is not satisfied
+ --> tests/compile_fail/cases/use_impl_di_delegate_null_object.rs:8:1
+  |
+8 | def_di_provider!(dyn Hoge by null_object);
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Hoge` is not implemented for `Option<Arc<dyn Hoge>>`
+  |
+help: the trait `Hoge` is implemented for `Arc<__PortaldiT>`
+ --> tests/compile_fail/cases/use_impl_di_delegate_null_object.rs:3:1
+  |
+3 | #[impl_di_delegate]
+  | ^^^^^^^^^^^^^^^^^^^
+  = note: required for the cast from `Arc<Option<Arc<dyn Hoge>>>` to `Arc<(dyn Hoge + 'static)>`
+  = note: this error originates in the macro `def_di_provider` which comes from the expansion of the attribute macro `impl_di_delegate` (in Nightly builds, run with -Z macro-backtrace for more info)

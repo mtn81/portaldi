@@ -1,0 +1,28 @@
+error: #[impl_di_delegate] takes no arguments
+ --> tests/compile_fail/cases/use_impl_di_delegate_invalid_input.rs:3:20
+  |
+3 | #[impl_di_delegate(Hoge)]
+  |                    ^^^^
+
+error: #[impl_di_delegate] must be on a trait: expected `trait`
+ --> tests/compile_fail/cases/use_impl_di_delegate_invalid_input.rs:7:1
+  |
+7 | pub struct Fuga;
+  | ^^^
+
+error: #[impl_di_delegate] can not delegate `reset` through `DI<T>`
+
+         = help: only `&self` methods can be delegated. Give it a default implementation to leave it to the default
+
+  --> tests/compile_fail/cases/use_impl_di_delegate_invalid_input.rs:11:5
+   |
+11 |     fn reset(&mut self);
+   |     ^^^^^^^^^^^^^^^^^^^
+
+error: #[impl_di_delegate] does not support a generic associated type
+  --> tests/compile_fail/cases/use_impl_di_delegate_invalid_input.rs:16:5
+   |
+16 | /     type Iter<'a>: Iterator<Item = &'a str>
+17 | |     where
+18 | |         Self: 'a;
+   | |_________________^

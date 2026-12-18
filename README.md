@@ -69,6 +69,8 @@ PortalDI is a ergonomic, lightweight and compile-time dependency injection (DI) 
   let notifier: DI<dyn Notifier> = DI::null_object();
   ```
 
+  For a trait that should not have a null object, `#[impl_di_delegate]` generates only the delegation through `DI<T>`.
+
 * Wasm support.
   
   * In Wasm target, PortalDI uses a single-threaded (Rc based) DI container, so `!Send` components are allowed.

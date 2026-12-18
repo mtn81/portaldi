@@ -1,0 +1,8 @@
+error: #[when_null_object] can not be used with #[impl_di_delegate]
+
+         = help: #[impl_di_delegate] does not generate a null object. Use #[impl_null_object] to generate one
+
+ --> tests/compile_fail/cases/use_impl_di_delegate_with_when_null_object.rs:5:24
+  |
+5 |     #[when_null_object(None)]
+  |                        ^^^^

@@ -23,6 +23,9 @@ derive_di_portal::define!();
 mod di;
 di::define!();
 
+mod impl_di_delegate;
+impl_di_delegate::define!();
+
 mod impl_null_object;
 impl_null_object::define!();
 
